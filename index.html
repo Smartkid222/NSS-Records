@@ -1957,6 +1957,12 @@
                   onkeyup="app.filterStudents()"
                 />
                 <button
+                  class="btn btn-outline btn-sm"
+                  onclick="app.openPrintAll()"
+                >
+                  🖨️ Print All
+                </button>
+                <button
                   class="btn btn-primary btn-sm"
                   onclick="app.openAddStudentModal()"
                 >
@@ -2960,6 +2966,13 @@
           </select>
         </div>
         <div class="form-group">
+          <label>Print Style</label>
+          <select id="printStyle" class="form-control">
+            <option value="bw">Black &amp; White</option>
+            <option value="color">Colour</option>
+          </select>
+        </div>
+        <div class="form-group">
           <label>Next Term Begins:</label
           ><input type="date" id="printNextTerm" class="form-control" />
         </div>
@@ -3219,12 +3232,61 @@
             <option>Third Term</option>
           </select>
         </div>
+        <div class="form-group">
+          <label>Print Style</label>
+          <select id="printMidStyle" class="form-control">
+            <option value="bw">Black &amp; White</option>
+            <option value="color">Colour</option>
+          </select>
+        </div>
         <div class="flex justify-between" style="margin-top: 20px">
           <button class="btn btn-outline" onclick="app.closeModals()">
             Cancel
           </button>
           <button class="btn btn-primary" onclick="app.executeMidPrint()">
             Print Preview
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="modal-print-all" class="modal-overlay">
+      <div class="modal-content">
+        <h3 id="printAllTitle">Print All Report Cards</h3>
+        <div class="form-group">
+          <label>Academic Session</label>
+          <input
+            type="text"
+            id="printAllSession"
+            value="2026/2027"
+            class="form-control"
+          />
+        </div>
+        <div class="form-group">
+          <label>Term</label>
+          <select id="printAllTerm" class="form-control">
+            <option>First Term</option>
+            <option>Second Term</option>
+            <option>Third Term</option>
+          </select>
+        </div>
+        <div class="form-group" id="printAllNextWrap">
+          <label>Next Term Begins:</label>
+          <input type="date" id="printAllNextTerm" class="form-control" />
+        </div>
+        <div class="form-group">
+          <label>Print Style</label>
+          <select id="printAllStyle" class="form-control">
+            <option value="bw">Black &amp; White</option>
+            <option value="color">Colour</option>
+          </select>
+        </div>
+        <div class="flex justify-between" style="margin-top: 20px">
+          <button class="btn btn-outline" onclick="app.closeModals()">
+            Cancel
+          </button>
+          <button class="btn btn-primary" onclick="app.executePrintAll()">
+            Print All
           </button>
         </div>
       </div>
@@ -4793,7 +4855,8 @@
             let rowTotal = 0;
             let subjectCount = 0;
             subjects.forEach((sub) => {
-              const sc = student.scores[sub] || {};
+              const sc =
+                (isMidTerm ? student.midTermScores : student.scores)[sub] || {};
               const val = isMidTerm
                 ? sc.total || 0
                 : (sc.ca || 0) + (sc.exam || 0);
@@ -4847,7 +4910,8 @@
             cells += `<td>${student.id}</td><td><strong>${student.name}</strong></td>`;
 
             subjects.forEach((sub) => {
-              const sc = student.scores[sub] || {};
+              const sc =
+                (isMidTerm ? student.midTermScores : student.scores)[sub] || {};
               const val = isMidTerm
                 ? sc.total || 0
                 : (sc.ca || 0) + (sc.exam || 0);
@@ -4956,7 +5020,8 @@
             let rowTotal = 0,
               subjectCount = 0;
             subjects.forEach((sub) => {
-              const sc = student.scores[sub] || {};
+              const sc =
+                (isMidTerm ? student.midTermScores : student.scores)[sub] || {};
               const val = isMidTerm
                 ? sc.total || 0
                 : (sc.ca || 0) + (sc.exam || 0);
@@ -4998,7 +5063,8 @@
 
             bodyHtml += `<tr><td>${index + 1}</td><td style="text-align:left;font-weight:500;white-space:nowrap;">${student.name}</td>`;
             subjects.forEach((sub) => {
-              const sc = student.scores[sub] || {};
+              const sc =
+                (isMidTerm ? student.midTermScores : student.scores)[sub] || {};
               const val = isMidTerm
                 ? sc.total || 0
                 : (sc.ca || 0) + (sc.exam || 0);
@@ -5344,218 +5410,332 @@
         openPrintModal: () => {
           document.getElementById("modal-print").style.display = "flex";
         },
-        executePrint: () => {
-          const s = app.state.currentStudent;
-          const sess = document.getElementById("printSession").value;
-          const term = document.getElementById("printTerm").value;
-          const nt = document.getElementById("printNextTerm").value;
-          app.generateReportHTML(sess, term, nt);
-          app.closeModals();
-          setTimeout(() => window.print(), 500);
+        /* ===== REDESIGNED REPORT SHEETS (shared styles + exam + mid-term) ===== */
+        reportEsc: (v) =>
+          String(v === null || v === undefined ? "" : v)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;"),
+
+        /* >>> CHANGE THESE TWO PATHS to your image files in the img folder <<< */
+        reportAssets: { logo: "img/NSS LOGO.png", stamp: "img/stamp.svg" },
+
+        reportImg: (kind) => {
+          const label = kind === "logo" ? "LOGO" : "STAMP";
+          return `<img class="rc-${kind}" src="${app.reportAssets[kind]}" alt="${label}" onerror="this.outerHTML='<div class=&quot;rc-ph rc-${kind}&quot;>${label}</div>'">`;
         },
-        /* NEW CODE - No Grade/Remark, includes Attendance & Other Records */
-        generateReportHTML: (sess, term, nt) => {
-          const s = app.state.currentStudent;
-          let sub = SettingsService.getActiveSubjects(s.class);
+
+        reportStyles: (theme) =>
+          `
+    <style>
+      @page { size: A4 portrait; margin: 9mm; }
+      .rc2, .rc2 * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .rc2 { font-family: Arial, Helvetica, sans-serif; color: #1f2937; font-size: 10pt; width: 100%; }
+      .rc2 table { border-collapse: collapse; width: 100%; }
+      .rc2 .hd { background: #1e3a5f; color: #fff; text-align: center; padding: 9px 10px 8px; border-bottom: 4px solid #c9a227; }
+      .rc2 .hd .school { font-family: Georgia, 'Times New Roman', serif; font-size: 19pt; font-weight: bold; letter-spacing: 1px; text-transform: uppercase; }
+      .rc2 .hd .addr { font-size: 8pt; opacity: .9; margin-top: 2px; }
+      .rc2 .hd .ttl { display: inline-block; margin-top: 6px; padding: 3px 16px; border: 1px solid #c9a227; color: #f5d97a; font-size: 9.5pt; font-weight: bold; letter-spacing: 1.5px; text-transform: uppercase; }
+      .rc2 .hdt td { vertical-align: middle; color: #fff; }
+      .rc2 .hdt td.side { width: 104px; }
+      .rc2 img.rc-logo { display: block; height: 88px; max-width: 98px; }
+      .rc2 .rc-ph { display: block; text-align: center; font-size: 7pt; letter-spacing: 1px; border: 1px dashed #9ca3af; color: #9ca3af; }
+      .rc2 .hd .rc-ph { border-color: #f5d97a; color: #f5d97a; width: 88px; height: 88px; line-height: 88px; }
+      .rc2 img.rc-stamp { display: block; margin: 0 auto; height: 80px; max-width: 110px; }
+      .rc2 .sig .rc-ph { width: 80px; height: 80px; line-height: 80px; margin: 0 auto; }
+      .rc2 .gap { height: 7px; }
+      .rc2 .info td { background: #f4f6fa; border: 1px solid #d5dbe6; padding: 6px 10px; font-size: 10pt; }
+      .rc2 .info .lbl { display: block; font-size: 7pt; color: #6b7280; text-transform: uppercase; letter-spacing: .6px; }
+      .rc2 .info .val { font-weight: bold; color: #1e3a5f; }
+      .rc2 .tiles td { width: 33.33%; text-align: center; border: 1px solid #d5dbe6; padding: 5px 4px; background: #fff; }
+      .rc2 .tiles .n { font-size: 15pt; font-weight: bold; color: #1e3a5f; }
+      .rc2 .tiles .t { font-size: 7pt; color: #6b7280; text-transform: uppercase; letter-spacing: .6px; }
+      .rc2 .tiles td.hl { background: #1e3a5f; border-color: #1e3a5f; }
+      .rc2 .tiles td.hl .n { color: #f5d97a; }
+      .rc2 .tiles td.hl .t { color: #dbe4f3; }
+      .rc2 .sc th { background: #1e3a5f; color: #fff; font-size: 8.5pt; letter-spacing: .6px; text-transform: uppercase; padding: 6px 8px; border: 1px solid #1e3a5f; }
+      .rc2 .sc td { padding: 4px 8px; border: 1px solid #d5dbe6; text-align: center; font-size: 10pt; }
+      .rc2 .sc td.sub { text-align: left; font-weight: bold; color: #1e3a5f; }
+      .rc2 .sc tr:nth-child(even) td { background: #f4f6fa; }
+      .rc2 .sc td.tot { font-weight: bold; background: #eef2f9; }
+      .rc2 .sc tr.sum td { background: #fff7dc; border-top: 2px solid #c9a227; font-weight: bold; color: #1e3a5f; }
+      .rc2 .box { border: 1px solid #d5dbe6; vertical-align: top; padding: 0; }
+      .rc2 .box .bh { background: #eef2f9; color: #1e3a5f; font-size: 8pt; font-weight: bold; letter-spacing: .8px; text-transform: uppercase; padding: 4px 8px; border-bottom: 1px solid #d5dbe6; }
+      .rc2 .box .bb { padding: 6px 8px; font-size: 9.5pt; min-height: 34px; }
+      .rc2 .kv td { padding: 3px 8px; border-bottom: 1px solid #edf0f5; font-size: 9pt; }
+      .rc2 .kv td.v { text-align: right; font-weight: bold; color: #1e3a5f; }
+      .rc2 .sp { width: 10px; border: 0; }
+      .rc2 .sig td { width: 33%; text-align: center; vertical-align: bottom; padding-top: 10px; font-size: 8.5pt; color: #4b5563; }
+      .rc2 .sig .ln { border-top: 1px solid #1f2937; margin: 0 14px; padding-top: 3px; }
+      .rc2 .resume { text-align: center; border: 1px dashed #c9a227; background: #fffbea; padding: 6px; font-size: 10pt; color: #1e3a5f; }
+    </style>` +
+          (theme === "bw"
+            ? `<style>
+      /* BLACK & WHITE: no fills, black lines only (ink-friendly) */
+      .rc2 { color: #000; }
+      .rc2 .hd { background: #fff; color: #000; border-bottom: 3px double #000; }
+      .rc2 .hdt td { color: #000; }
+      .rc2 .hd .addr { opacity: 1; }
+      .rc2 .hd .ttl { border: 1.5px solid #000; color: #000; }
+      .rc2 .hd .rc-ph { border-color: #000; color: #000; }
+      .rc2 img.rc-logo, .rc2 img.rc-stamp { -webkit-filter: grayscale(1) contrast(1.2); filter: grayscale(1) contrast(1.2); }
+      .rc2 .info td { background: #fff; border: 1px solid #000; }
+      .rc2 .info .lbl { color: #000; }
+      .rc2 .info .val { color: #000; }
+      .rc2 .tiles td { border: 1px solid #000; background: #fff; }
+      .rc2 .tiles .n, .rc2 .tiles .t { color: #000; }
+      .rc2 .tiles td.hl { background: #fff; border: 3px solid #000; }
+      .rc2 .tiles td.hl .n, .rc2 .tiles td.hl .t { color: #000; }
+      .rc2 .sc th { background: #fff; color: #000; border: 1px solid #000; border-top: 2px solid #000; border-bottom: 2px solid #000; }
+      .rc2 .sc td { border: 1px solid #000; }
+      .rc2 .sc td.sub { color: #000; }
+      .rc2 .sc tr:nth-child(even) td { background: #fff; }
+      .rc2 .sc td.tot { background: #fff; }
+      .rc2 .sc tr.sum td { background: #fff; color: #000; border-top: 2px solid #000; border-bottom: 2px solid #000; }
+      .rc2 .box { border: 1px solid #000; }
+      .rc2 .box .bh { background: #fff; color: #000; border-bottom: 1px solid #000; }
+      .rc2 .kv td { border-bottom: 1px solid #888; }
+      .rc2 .kv td.v { color: #000; }
+      .rc2 .sig td { color: #000; }
+      .rc2 .rc-ph { border-color: #000; color: #000; }
+      .rc2 .resume { border: 1.5px dashed #000; background: #fff; color: #000; }
+    </style>`
+            : ""),
+
+        reportSheetExam: (s, sess, term, nt) => {
+          const E = app.reportEsc;
+          const sub = SettingsService.getActiveSubjects(s.class);
 
           let rows = "",
             gt = 0,
             sc = 0;
-
-          // Generate score rows WITHOUT Grade and Remark columns
           sub.forEach((x) => {
-            const scObj = s.scores[x] || { ca: 0, exam: 0 };
-            const tot = (scObj.ca || 0) + (scObj.exam || 0);
-            rows += `<tr>
-      <td style="text-align:left;font-weight:bold;">${x}</td>
-      <td>${scObj.ca || "-"}</td>
-      <td>${scObj.exam || "-"}</td>
-      <td style="font-weight:bold;">${tot || "-"}</td>
-    </tr>`;
-            if (scObj.ca || scObj.exam) {
+            const o = s.scores[x] || { ca: 0, exam: 0 };
+            const tot = (o.ca || 0) + (o.exam || 0);
+            rows += `<tr><td class="sub">${E(x)}</td><td>${o.ca || "-"}</td><td>${o.exam || "-"}</td><td class="tot">${tot || "-"}</td></tr>`;
+            if (o.ca || o.exam) {
               gt += tot;
               sc++;
             }
           });
-
           const avg = sc ? Math.round(gt / sc) : 0;
-
-          // Get Attendance data
           const att = s.attendance || {};
           const rec = s.records || {};
 
-          const p = document.getElementById("printable-area");
-          p.innerHTML = `
-    <div class="report-card" style="font-family: 'Times New Roman', serif; padding: 20px; color: #000;">
-       <div class="rc-header" style="text-align: center; border-bottom: 3px double #000; margin-bottom: 20px; padding-bottom: 10px;">
-          <div class="rc-title" style="font-size: 24pt; font-weight: bold; text-transform: uppercase; margin: 0;">Nifty Steps Nursery & Primary School</div>
-          <div>5/9 Kunle Shobanjo Street, Igbo Oluwo Estate, Ikorodu, Lagos State</div>
-          <div style="margin-top:5px;font-weight:bold;">${sess} - ${term.toUpperCase()} REPORT SHEET</div>
-       </div>
-       
-       <div class="rc-info-row" style="display: flex; justify-content: space-between; border: 1px solid #000; padding: 10px; margin-bottom: 20px; font-size: 12pt;">
-          <div><strong>Name:</strong> ${s.name.toUpperCase()}</div>
-          <div><strong>Class:</strong> ${s.class}</div>
-          <div><strong>Adm No:</strong> ${s.id}</div>
-       </div>
+          return `
+    <div class="rc2">
+      <div class="hd">
+        <table class="hdt"><tr>
+          <td class="side">${app.reportImg("logo")}</td>
+          <td style="text-align:center">
+            <div class="school">Nifty Steps Nursery &amp; Primary School</div>
+            <div class="addr">5/9 Kunle Shobanjo Street, Igbo Oluwo Estate, Ikorodu, Lagos State</div>
+            <div class="ttl">${E(sess)} &bull; ${E(term)} Report Sheet</div>
+          </td>
+          <td class="side"></td>
+        </tr></table>
+      </div>
+      <div class="gap"></div>
+      <table class="info"><tr>
+        <td style="width:50%"><span class="lbl">Student Name</span><span class="val">${E(s.name.toUpperCase())}</span></td>
+        <td style="width:30%"><span class="lbl">Class</span><span class="val">${E(s.class)}</span></td>
+        <td style="width:20%"><span class="lbl">Adm No</span><span class="val">${E(s.id)}</span></td>
+      </tr></table>
+      <div class="gap"></div>
+      <table class="tiles"><tr>
+        <td><div class="n">${gt}</div><div class="t">Grand Total</div></td>
+        <td class="hl"><div class="n">${avg}%</div><div class="t">Average</div></td>
+        <td><div class="n">${sc}</div><div class="t">Subjects Scored</div></td>
+      </tr></table>
+      <div class="gap"></div>
+      <table class="sc">
+        <thead><tr><th style="width:46%;text-align:left">Subjects</th><th>CA (40)</th><th>Exam (60)</th><th>Total (100)</th></tr></thead>
+        <tbody>${rows}
+          <tr class="sum"><td colspan="3" style="text-align:right">GRAND TOTAL / AVERAGE</td><td>${gt} &nbsp;|&nbsp; ${avg}%</td></tr>
+        </tbody>
+      </table>
+      <div class="gap"></div>
+      <table><tr>
+        <td class="box" style="width:50%"><div class="bh">Attendance Record</div>
+          <table class="kv">
+            <tr><td>Times School Opened</td><td class="v">${att.schoolOpened || "-"}</td></tr>
+            <tr><td>Days Present</td><td class="v">${att.present || "-"}</td></tr>
+            <tr><td>Times Punctual</td><td class="v">${att.punctual || "-"}</td></tr>
+            <tr><td>Days Absent</td><td class="v">${att.absent || "-"}</td></tr>
+          </table></td>
+        <td class="sp"></td>
+        <td class="box" style="width:50%"><div class="bh">Other Records</div>
+          <table class="kv">
+            <tr><td>Organized Activities</td><td class="v">${E(rec.activities) || "-"}</td></tr>
+            <tr><td>Club / Society</td><td class="v">${E(rec.club) || "-"}</td></tr>
+            <tr><td>Office Held</td><td class="v">${E(rec.office) || "-"}</td></tr>
+          </table></td>
+      </tr></table>
+      <div class="gap"></div>
+      <table><tr>
+        <td class="box" style="width:50%"><div class="bh">Teacher's Comment</div><div class="bb">${E(app.getTeacherComment(s, sess, term))}</div></td>
+        <td class="sp"></td>
+        <td class="box" style="width:50%"><div class="bh">Head Teacher's Comment</div><div class="bb">${E(app.getHeadTeacherComment(avg, s, sess, term))}</div></td>
+      </tr></table>
+      <table class="sig"><tr>
+        <td><div class="ln">Teacher's Signature</div></td>
+        <td>${app.reportImg("stamp")}</td>
+        <td><div class="ln">Head Teacher's Signature</div></td>
+      </tr></table>
+      <div class="gap"></div>
+      <div class="resume"><strong>School Resumes:</strong> ${E(nt) || "Pending"}</div>
+    </div>`;
+        },
 
-       <!-- NEW: ATTENDANCE SECTION -->
-       <div style="margin-top:25px; border: 2px solid #000; padding: 15px;">
-         <h4 style="margin:0 0 10px 0; text-decoration:underline;">ATTENDANCE RECORD</h4>
-         <table style="width:100%; border-collapse:collapse; font-size:11pt;">
-           <tr>
-             <td style="border:1px solid #000; padding:8px; font-weight:bold;">Times School Opened</td>
-             <td style="border:1px solid #000; padding:8px; text-align:center;">${att.schoolOpened || "-"}</td>
-             <td style="border:1px solid #000; padding:8px; font-weight:bold;">Days Present</td>
-             <td style="border:1px solid #000; padding:8px; text-align:center;">${att.present || "-"}</td>
-           </tr>
-           <tr>
-             <td style="border:1px solid #000; padding:8px; font-weight:bold;">Times Punctual</td>
-             <td style="border:1px solid #000; padding:8px; text-align:center;">${att.punctual || "-"}</td>
-             <td style="border:1px solid #000; padding:8px; font-weight:bold;">Days Absent</td>
-             <td style="border:1px solid #000; padding:8px; text-align:center;">${att.absent || "-"}</td>
-           </tr>
-         </table>
-       </div>
+        reportSheetMid: (s, sess, term) => {
+          const E = app.reportEsc;
+          const sub = SettingsService.getActiveSubjects(s.class);
 
-       <!-- NEW: OTHER RECORDS SECTION -->
-       <div style="margin-top:20px; border: 2px solid #000; padding: 15px;">
-         <h4 style="margin:0 0 10px 0; text-decoration:underline;">OTHER RECORDS</h4>
-         <table style="width:100%; border-collapse:collapse; font-size:11pt;">
-           <tr>
-             <td style="border:1px solid #000; padding:8px; font-weight:bold; width:30%;">Organized Activities</td>
-             <td style="border:1px solid #000; padding:8px;">${rec.activities || "-"}</td>
-           </tr>
-           <tr>
-             <td style="border:1px solid #000; padding:8px; font-weight:bold;">Club/Society</td>
-             <td style="border:1px solid #000; padding:8px;">${rec.club || "-"}</td>
-           </tr>
-           <tr>
-             <td style="border:1px solid #000; padding:8px; font-weight:bold;">Office Held</td>
-             <td style="border:1px solid #000; padding:8px;">${rec.office || "-"}</td>
-           </tr>
-         </table>
-       </div>
-       
-       <!-- SCORE TABLE - NO Grade/Remark Columns -->
-       <table class="rc-table" style="width: 100%; border-collapse: collapse; margin-top:20px; margin-bottom: 20px; font-size: 11pt;">
-          <thead>
-            <tr>
-              <th style="width:35%;">SUBJECTS</th>
-              <th>CA (40)</th>
-              <th>EXAM (60)</th>
-              <th>TOTAL (100)</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rows}
-            <tr style="background:#f0f0f0;font-weight:bold;">
-              <td colspan="2" style="text-align:right;">GRAND TOTAL / AVERAGE:</td>
-              <td>${gt}</td>
-              <td>${avg}%</td>
-            </tr>
-          </tbody>
-       </table>
-       
-       <!-- Comments Section (Kept) -->
-       <div style="display:flex;justify-content:space-between;margin-top:30px;font-size:12pt;">
-          <div style="width:48%;border:1px solid #000;padding:10px;">
-            <strong>Teacher's Comment:</strong><br>${app.getTeacherComment(avg)}
-          </div>
-          <div style="width:48%;border:1px solid #000;padding:10px;">
-            <strong>Head Teacher's Comment:</strong><br>Good performance. Keep it up.
-          </div>
-       </div>
-       
-       <!-- Signatures -->
-       <div class="rc-footer" style="display: flex; justify-content: space-between; margin-top: 50px;">
-          <div class="rc-signature" style="text-align: center; width: 30%;">
-            <div class="signature-line" style="border-bottom: 1px solid #000; height: 50px; margin-bottom: 5px;"></div>
-            <div>Teacher's Signature</div>
-          </div>
-          <div class="rc-signature" style="text-align: center; width: 30%;">
-            <div class="signature-line" style="border-bottom: 1px solid #000; height: 50px; margin-bottom: 5px;"></div>
-            <div>Head Teacher's Signature</div>
-          </div>
-       </div>
-       
-       <div style="margin-top:30px;text-align:center;border:1px dashed #000;padding:10px;">
-         <strong>School Resumes:</strong> ${nt || "Pending"}
-       </div>
-    </div>
- `;
+          let rows = "",
+            gt = 0,
+            sc = 0;
+          sub.forEach((x) => {
+            const o = s.midTermScores[x] || { total: 0 };
+            rows += `<tr><td class="sub">${E(x)}</td><td class="tot">${o.total || "-"}</td></tr>`;
+            if (o.total) {
+              gt += o.total;
+              sc++;
+            }
+          });
+          const avg = sc ? Math.round(gt / sc) : 0;
+
+          return `
+    <div class="rc2">
+      <div class="hd">
+        <table class="hdt"><tr>
+          <td class="side">${app.reportImg("logo")}</td>
+          <td style="text-align:center">
+            <div class="school">Nifty Steps Nursery &amp; Primary School</div>
+            <div class="addr">5/9 Kunle Shobanjo Street, Igbo Oluwo Estate, Ikorodu, Lagos State</div>
+            <div class="ttl">${E(sess)} &bull; ${E(term)} Mid-Term Report Sheet</div>
+          </td>
+          <td class="side"></td>
+        </tr></table>
+      </div>
+      <div class="gap"></div>
+      <table class="info"><tr>
+        <td style="width:50%"><span class="lbl">Student Name</span><span class="val">${E(s.name.toUpperCase())}</span></td>
+        <td style="width:30%"><span class="lbl">Class</span><span class="val">${E(s.class)}</span></td>
+        <td style="width:20%"><span class="lbl">Adm No</span><span class="val">${E(s.id)}</span></td>
+      </tr></table>
+      <div class="gap"></div>
+      <table class="tiles"><tr>
+        <td><div class="n">${gt}</div><div class="t">Grand Total</div></td>
+        <td class="hl"><div class="n">${avg}%</div><div class="t">Average</div></td>
+        <td><div class="n">${sc}</div><div class="t">Subjects Scored</div></td>
+      </tr></table>
+      <div class="gap"></div>
+      <table class="sc">
+        <thead><tr><th style="width:70%;text-align:left">Subjects</th><th>Total (100)</th></tr></thead>
+        <tbody>${rows}
+          <tr class="sum"><td style="text-align:right">GRAND TOTAL / AVERAGE</td><td>${gt} &nbsp;|&nbsp; ${avg}%</td></tr>
+        </tbody>
+      </table>
+      <div class="gap"></div>
+      <table><tr>
+        <td class="box" style="width:50%"><div class="bh">Teacher's Comment</div><div class="bb">${E(app.getTeacherComment(s, sess, term))}</div></td>
+        <td class="sp"></td>
+        <td class="box" style="width:50%"><div class="bh">Head Teacher's Comment</div><div class="bb">${E(app.getHeadTeacherComment(avg, s, sess, term))}</div></td>
+      </tr></table>
+      <table class="sig"><tr>
+        <td><div class="ln">Teacher's Signature</div></td>
+        <td>${app.reportImg("stamp")}</td>
+        <td><div class="ln">Head Teacher's Signature</div></td>
+      </tr></table>
+    </div>`;
+        },
+
+        /* single student (unchanged behaviour, used by the existing print buttons) */
+        generateReportHTML: (sess, term, nt, theme) => {
+          document.getElementById("printable-area").innerHTML =
+            app.reportStyles(theme) +
+            app.reportSheetExam(app.state.currentStudent, sess, term, nt);
+        },
+        generateMidtermReportHTML: (sess, term, theme) => {
+          document.getElementById("printable-area").innerHTML =
+            app.reportStyles(theme) +
+            app.reportSheetMid(app.state.currentStudent, sess, term);
+        },
+
+        /* wait for logo/stamp images to load, then open the print dialog */
+        printWhenReady: () => {
+          const imgs = Array.from(
+            document.querySelectorAll("#printable-area img"),
+          );
+          Promise.all(
+            imgs.map((im) =>
+              im.complete
+                ? Promise.resolve()
+                : new Promise((r) => {
+                    im.addEventListener("load", r);
+                    im.addEventListener("error", r);
+                  }),
+            ),
+          ).then(() => setTimeout(() => window.print(), 300));
+        },
+
+        /* PRINT ALL: every student currently listed, one per page */
+        openPrintAll: () => {
+          if (!(app.state.displayedStudents || []).length)
+            return app.showToast("No students to print", "warning");
+          const mid = (app.state.entryMode || "exam") === "midterm";
+          document.getElementById("printAllTitle").textContent = mid
+            ? "Print All Mid-Term Reports"
+            : "Print All Report Cards";
+          document.getElementById("printAllNextWrap").style.display = mid
+            ? "none"
+            : "block";
+          document.getElementById("modal-print-all").style.display = "flex";
+        },
+        executePrintAll: () => {
+          const list = app.state.displayedStudents || [];
+          if (!list.length)
+            return app.showToast("No students to print", "warning");
+          const mid = (app.state.entryMode || "exam") === "midterm";
+          const sess = document.getElementById("printAllSession").value;
+          const term = document.getElementById("printAllTerm").value;
+          const nt = document.getElementById("printAllNextTerm").value;
+          const theme = document.getElementById("printAllStyle").value || "bw";
+          const pages = list
+            .map((st, i) => {
+              const sheet = mid
+                ? app.reportSheetMid(st, sess, term)
+                : app.reportSheetExam(st, sess, term, nt);
+              return i < list.length - 1
+                ? `<div style="page-break-after:always;break-after:page;">${sheet}</div>`
+                : `<div>${sheet}</div>`;
+            })
+            .join("");
+          document.getElementById("printable-area").innerHTML =
+            app.reportStyles(theme) + pages;
+          app.closeModals();
+          app.printWhenReady();
+        },
+
+        executePrint: () => {
+          const sess = document.getElementById("printSession").value;
+          const term = document.getElementById("printTerm").value;
+          const nt = document.getElementById("printNextTerm").value;
+          const theme = document.getElementById("printStyle")?.value || "bw";
+          app.generateReportHTML(sess, term, nt, theme);
+          app.closeModals();
+          app.printWhenReady();
         },
         executeMidPrint: () => {
-          const s = app.state.currentStudent;
           const sess = document.getElementById("printMidSession").value;
           const term = document.getElementById("printMidTerm").value;
-          app.generateMidtermReportHTML(sess, term);
+          const theme = document.getElementById("printMidStyle")?.value || "bw";
+          app.generateMidtermReportHTML(sess, term, theme);
           app.closeModals();
-          setTimeout(() => window.print(), 500);
+          app.printWhenReady();
         },
-        generateMidtermReportHTML: (sess, term) => {
-          const s = app.state.currentStudent;
-          let sub = SettingsService.getActiveSubjects(s.class);
 
-          let rows = "";
-          sub.forEach((x) => {
-            const scObj = s.midTermScores[x] || { total: 0 };
-            const tot = scObj.total || "-";
-            rows += `<tr>
-              <td style="text-align:left;font-weight:bold;">${x}</td>
-              <td style="font-weight:bold;">${tot}</td>
-            </tr>`;
-          });
-
-          const p = document.getElementById("printable-area");
-          p.innerHTML = `
-    <div class="report-card" style="font-family: 'Times New Roman', serif; padding: 20px; color: #000;">
-       <div class="rc-header" style="text-align: center; border-bottom: 3px double #000; margin-bottom: 20px; padding-bottom: 10px;">
-          <div class="rc-title" style="font-size: 24pt; font-weight: bold; text-transform: uppercase; margin: 0;">Nifty Steps Nursery & Primary School</div>
-          <div>5/9 Kunle Shobanjo Street, Igbo Oluwo Estate, Ikorodu, Lagos State</div>
-          <div style="margin-top:5px;font-weight:bold;">${sess} - ${term.toUpperCase()} MID-TERM REPORT SHEET</div>
-       </div>
-       
-       <div class="rc-info-row" style="display: flex; justify-content: space-between; border: 1px solid #000; padding: 10px; margin-bottom: 20px; font-size: 12pt;">
-          <div><strong>Name:</strong> ${s.name.toUpperCase()}</div>
-          <div><strong>Class:</strong> ${s.class}</div>
-          <div><strong>Adm No:</strong> ${s.id}</div>
-       </div>
-       
-       <table class="rc-table" style="width: 100%; border-collapse: collapse; margin-top:20px; margin-bottom: 20px; font-size: 11pt;">
-          <thead>
-            <tr>
-              <th style="width:70%;">SUBJECTS</th>
-              <th>TOTAL (100)</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rows}
-          </tbody>
-       </table>
-       
-       <div style="display:flex;justify-content:space-between;margin-top:30px;font-size:12pt;">
-          <div style="width:48%;border:1px solid #000;padding:10px;">
-            <strong>Teacher's Comment:</strong><br>Average performance so far.
-          </div>
-          <div style="width:48%;border:1px solid #000;padding:10px;">
-            <strong>Head Teacher's Comment:</strong><br>Keep working hard.
-          </div>
-       </div>
-       
-       <div class="rc-footer" style="display: flex; justify-content: space-between; margin-top: 50px;">
-          <div class="rc-signature" style="text-align: center; width: 30%;">
-            <div class="signature-line" style="border-bottom: 1px solid #000; height: 50px; margin-bottom: 5px;"></div>
-            <div>Teacher's Signature</div>
-          </div>
-          <div class="rc-signature" style="text-align: center; width: 30%;">
-            <div class="signature-line" style="border-bottom: 1px solid #000; height: 50px; margin-bottom: 5px;"></div>
-            <div>Head Teacher's Signature</div>
-          </div>
-       </div>
-    </div>
- `;
-        },
         getGrade: (s) => {
           if (s >= 80) return "A";
           if (s >= 70) return "B";
@@ -5572,12 +5752,90 @@
           if (g === "E") return "Pass";
           return "Fail";
         },
-        getTeacherComment: (a) => {
-          if (a >= 80) return "Outstanding!";
-          if (a >= 70) return "Very good.";
-          if (a >= 60) return "Good.";
-          if (a >= 50) return "Fair.";
-          return "More effort needed.";
+        // Picks one item from a list, always the same one for the same seed
+        // (so reprinting a report sheet never changes the comment).
+        pickComment: (list, seed) => {
+          let h = 0;
+          const str = String(seed);
+          for (let i = 0; i < str.length; i++) {
+            h = (h * 31 + str.charCodeAt(i)) >>> 0;
+          }
+          return list[h % list.length];
+        },
+        // Class teacher's comment: about the STUDENT (character, conduct,
+        // attitude), NOT about scores. One is picked per student/term.
+        teacherComments: [
+          "A well-behaved and respectful pupil who gets along well with others.",
+          "Polite, cheerful and a pleasure to have in class.",
+          "Shows great enthusiasm and takes part actively in class activities.",
+          "A kind and caring child who is always willing to help classmates.",
+          "Obedient, disciplined and respectful to teachers and school rules.",
+          "A friendly pupil with a lovely attitude towards school and learning.",
+          "Is attentive in class and listens well to instructions.",
+          "A responsible child who keeps their books and belongings neat.",
+          "Has a positive attitude and relates warmly with peers and teachers.",
+          "A confident pupil who is not afraid to ask questions and share ideas.",
+          "Displays good manners and a sense of honesty at all times.",
+          "A determined pupil who shows eagerness to learn new things.",
+          "Shows good leadership qualities and sets a good example for others.",
+          "A calm and well-mannered pupil who works well in a group.",
+          "Is dependable, neat and takes pride in their work.",
+          "Shows good team spirit and cooperates well during group activities.",
+          "An active and lively child who is becoming more focused each day.",
+          "A creative and curious pupil who loves to explore new things.",
+          "Shows respect for others and is always ready to follow instructions.",
+          "A joyful and helpful pupil who contributes positively to the class.",
+        ],
+        getTeacherComment: (s, sess, term) => {
+          const seed =
+            (s ? (s.id || "") + "|" + (s.name || "") : "x") +
+            "|" +
+            (sess || "") +
+            "|" +
+            (term || "");
+          return app.pickComment(app.teacherComments, seed);
+        },
+        // Head teacher's comment: based ONLY on the average score.
+        // 50% is the average mark; below 50% is poor / fail.
+        getHeadTeacherComment: (avg, s, sess, term) => {
+          const tiers = {
+            excellent: [
+              "Excellent result! Keep up the outstanding performance.",
+              "A brilliant performance. Keep flying the school's flag high.",
+              "Outstanding work. Maintain this excellent standard.",
+            ],
+            good: [
+              "A good and commendable result. Keep it up.",
+              "Very good performance. With more effort, even better is possible.",
+              "Well done. Keep working hard to improve further.",
+            ],
+            average: [
+              "An average performance. There is room for improvement; work harder.",
+              "A fair result. More effort is needed to do better next term.",
+              "Average result. Put in more effort and aim higher next term.",
+            ],
+            poor: [
+              "Poor performance. Serious improvement is needed next term.",
+              "Failed to reach the average mark of 50%. Much more effort is required.",
+              "Below average. Parents are advised to give extra support at home.",
+            ],
+          };
+          const key =
+            avg >= 70
+              ? "excellent"
+              : avg >= 60
+                ? "good"
+                : avg >= 50
+                  ? "average"
+                  : "poor";
+          const seed =
+            (s ? (s.id || "") + "|" + (s.name || "") : "x") +
+            "|" +
+            (sess || "") +
+            "|" +
+            (term || "") +
+            "|h";
+          return app.pickComment(tiers[key], seed);
         },
         showSection: (id) => {
           document
