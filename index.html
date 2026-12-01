@@ -3493,15 +3493,12 @@
       const DataService = {
         async _call(payload) {
           try {
-            const response = await fetch(
-              SCRIPT_URL +
-                "?payload=" +
-                encodeURIComponent(JSON.stringify(payload)),
-              {
-                method: "POST",
-                body: JSON.stringify(payload),
-              },
-            );
+            // FIX: payload goes in the POST body only (the copy in the URL could
+            // exceed the URL length limit on large uploads and was redundant).
+            const response = await fetch(SCRIPT_URL, {
+              method: "POST",
+              body: JSON.stringify(payload),
+            });
             return await response.json();
           } catch (e) {
             console.error("API Error", e);
@@ -3517,10 +3514,12 @@
         async signup(u) {
           return await this._call({ ...u, action: "signup" });
         },
-        async getStudents(cls) {
+        async getStudents(cls, session, term) {
           const res = await this._call({
             action: "getStudents",
             className: cls,
+            session: session || "",
+            term: term || "",
           });
           // FIX: Extract the 'students' array from the response
           return res.status === "success" ? res.students : [];
@@ -3645,6 +3644,8 @@
             attendance: data.attendance,
             records: data.records,
             mode: data.mode,
+            session: data.session || "",
+            term: data.term || "",
           });
         },
         // NEW: Bulk save attendance/records for all students in a class
@@ -5120,6 +5121,51 @@
           return n + (s[(v - 20) % 10] || s[v] || s[0]);
         },
         /* NEW CODE - Updated to handle mode parameter */
+        /* FIX: scores are now saved/loaded for an explicit session + term so the
+           score-entry pages and the Performance/broadsheet pages read the same data. */
+        getScorePeriod: () => {
+          if (!app.state.scoreSession) {
+            const d = new Date();
+            const y = d.getMonth() >= 8 ? d.getFullYear() : d.getFullYear() - 1; // Sep-Dec => y/y+1, Jan-Aug => y-1/y
+            app.state.scoreSession = `${y}/${y + 1}`;
+          }
+          if (!app.state.scoreTerm) app.state.scoreTerm = "1st";
+          return { session: app.state.scoreSession, term: app.state.scoreTerm };
+        },
+        setScorePeriod: (session, term) => {
+          app.state.scoreSession = session;
+          app.state.scoreTerm = term;
+          app.loadStudentList(app.state.currentClass, app.state.entryMode);
+        },
+        renderScorePeriodBar: () => {
+          const { session, term } = app.getScorePeriod();
+          let bar = document.getElementById("score-period-bar");
+          if (!bar) {
+            bar = document.createElement("div");
+            bar.id = "score-period-bar";
+            bar.style.cssText =
+              "display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px;background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;margin:0 0 12px 0;font-size:0.9rem;";
+            const host = document
+              .getElementById("list-title")
+              .closest(".list-header");
+            host.parentNode.insertBefore(bar, host);
+          }
+          const sessions = SessionTermHelper.getSessions()
+            .map(
+              (x) =>
+                `<option value="${x}" ${x === session ? "selected" : ""}>${x}</option>`,
+            )
+            .join("");
+          const terms = SessionTermHelper.getTerms()
+            .map(
+              (t) =>
+                `<option value="${t.value}" ${t.value === term ? "selected" : ""}>${t.label}</option>`,
+            )
+            .join("");
+          bar.innerHTML = `<b>Entering scores for:</b>
+            <select id="sp-session" class="form-control" style="width:auto" onchange="app.setScorePeriod(this.value, document.getElementById('sp-term').value)">${sessions}</select>
+            <select id="sp-term" class="form-control" style="width:auto" onchange="app.setScorePeriod(document.getElementById('sp-session').value, this.value)">${terms}</select>`;
+        },
         loadStudentList: async (cn, mode = "exam") => {
           app.state.currentClass = cn;
           app.state.entryMode = mode; // Store mode: 'exam' or 'midterm'
@@ -5139,8 +5185,14 @@
               `${cn} - ${modeLabel}`;
           }
 
+          app.renderScorePeriodBar();
+          const per = app.getScorePeriod();
           app.toggleLoader(true);
-          const s = await DataService.getStudents(cn || "");
+          const s = await DataService.getStudents(
+            cn || "",
+            per.session,
+            per.term,
+          );
           app.toggleLoader(false);
           app.state.displayedStudents = s;
           document.getElementById("student-count").textContent =
@@ -5165,7 +5217,12 @@
             s = app.state.displayedStudents.find((x) => x.id === sid);
           if (!s) {
             app.toggleLoader(true);
-            const allStudents = await DataService.getStudents("");
+            const per0 = app.getScorePeriod();
+            const allStudents = await DataService.getStudents(
+              "",
+              per0.session,
+              per0.term,
+            );
             app.toggleLoader(false);
             s = allStudents.find((x) => x.id === sid);
           }
@@ -5175,7 +5232,7 @@
             app.state.currentClass || "All Classes";
           document.getElementById("crumb-student-name").textContent = s.name;
           document.getElementById("score-subtitle").textContent =
-            `Assessment for ${s.name} (${s.id})`;
+            `Assessment for ${s.name} (${s.id}) — ${app.getScorePeriod().session}, ${app.getScorePeriod().term} Term`;
           app.showSection("section-scores");
           app.generateScoreForm(s);
         },
@@ -5293,6 +5350,8 @@
             adminNo: app.state.currentStudent.id,
             scores: upd,
             mode: mode,
+            session: app.getScorePeriod().session,
+            term: app.getScorePeriod().term,
           };
 
           app.toggleLoader(true);
@@ -5300,9 +5359,24 @@
           app.toggleLoader(false);
 
           if (res.status === "success") {
+            const cs = app.state.currentStudent;
+            const target =
+              mode === "midterm"
+                ? (cs.midTermScores = cs.midTermScores || {})
+                : (cs.scores = cs.scores || {});
+            Object.keys(upd).forEach((k) => {
+              target[k] =
+                mode === "midterm"
+                  ? { total: upd[k].total }
+                  : {
+                      ca: upd[k].ca,
+                      exam: upd[k].exam,
+                      total: upd[k].ca + upd[k].exam,
+                    };
+            });
             app.showToast("Scores Saved Successfully", "success");
           } else {
-            app.showToast("Error saving data", "error");
+            app.showToast(res.message || "Error saving data", "error");
           }
         },
         openAddStudentModal: async () => {
@@ -5310,10 +5384,13 @@
           if (app.state.currentUser.role === "Admin") {
             g.classList.remove("hidden");
             g.classList.add("flex");
+            document.getElementById("newStdClass").value = ""; // force a choice
           } else {
             g.classList.add("hidden");
             document.getElementById("newStdClass").value =
-              app.state.currentClass;
+              app.state.currentUser.assignedClass ||
+              app.state.currentClass ||
+              "";
           }
           document.getElementById("newStdName").value = "";
           const idBox = document.getElementById("newStdId");
@@ -5333,8 +5410,17 @@
           let c = document.getElementById("newStdClass").value;
           if (!n)
             return app.showToast("Please enter the student name", "warning");
+          // FIX: teachers' class comes from their account, not from whichever page
+          // they last opened (that value is null in Student Management).
           if (app.state.currentUser.role !== "Admin")
-            c = app.state.currentClass;
+            c = app.state.currentUser.assignedClass || app.state.currentClass;
+          if (!c)
+            return app.showToast(
+              app.state.currentUser.role === "Admin"
+                ? "Please select a class for the student"
+                : "No class is assigned to your account. Contact the admin.",
+              "error",
+            );
           // No id sent — the backend generates the next admission number
           const s = { name: n, gender: g, class: c, scores: {} };
           app.toggleLoader(true);
@@ -5348,6 +5434,12 @@
           app.showToast(`Student Added — Adm No: ${res.id}`, "success");
           app.closeModals();
           if (
+            !document
+              .getElementById("section-teacher-students")
+              .classList.contains("hidden")
+          )
+            app.refreshTeacherStudents();
+          else if (
             !document
               .getElementById("section-fees")
               .classList.contains("hidden")
@@ -7958,8 +8050,9 @@
           const reader = new FileReader();
           reader.onload = function (evt) {
             const text = evt.target.result;
+            text = text.replace(/^\uFEFF/, ""); // strip Excel BOM
             const lines = text
-              .split(/\r\n|\n/)
+              .split(/\r\n|\n|\r/)
               .map((l) => l.trim())
               .filter((l) => l.length > 0);
             if (lines.length < 2) {
@@ -7969,8 +8062,15 @@
 
             const parsed = [];
             for (let i = 1; i < lines.length; i++) {
-              const cols = lines[i].split(",").map((c) => c.trim());
-              if (cols.length >= 3 && cols[1]) {
+              const delim = lines[i].includes("\t")
+                ? "\t"
+                : lines[i].includes(";") && !lines[i].includes(",")
+                  ? ";"
+                  : ",";
+              const cols = lines[i]
+                .split(delim)
+                .map((c) => c.trim().replace(/^"|"$/g, ""));
+              if (cols.length >= 2 && cols[1]) {
                 parsed.push({
                   id: cols[0] || "",
                   name: cols[1],
@@ -8005,16 +8105,21 @@
           if (!app.parsedBulkStudents || app.parsedBulkStudents.length === 0)
             return;
           const assignedClass = app.state.currentUser.assignedClass;
+          if (!assignedClass)
+            return app.showToast(
+              "Your account has no class assigned. Ask the admin to assign one.",
+              "error",
+            );
           app.toggleLoader(true);
           DataService.bulkAddStudents(assignedClass, app.parsedBulkStudents)
             .then((res) => {
               app.toggleLoader(false);
               app.closeModals();
               if (res.status === "success") {
-                let msg = `Bulk upload complete! Added: ${res.added}, Skipped: ${res.skipped}`;
+                let msg = `Bulk upload complete! Added: ${res.added}, Skipped (already exist): ${res.skipped}`;
                 if (res.generated && res.generated.length > 0)
                   msg += ` — ${res.generated.length} admission number(s) auto-generated`;
-                app.showToast(msg, "success");
+                app.showToast(msg, res.added > 0 ? "success" : "warning");
                 app.refreshTeacherStudents();
               } else {
                 app.showToast(res.message || "Bulk add failed", "error");
