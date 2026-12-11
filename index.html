@@ -5,6 +5,87 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Primary School Manager (Full Asset & Fee Mgmt)</title>
     <style>
+      /* signature upload page */
+      .sig-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        margin-bottom: 14px;
+      }
+      .sig-row > div {
+        flex: 1 1 240px;
+        min-width: 0;
+      }
+      .sig-cap {
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--secondary);
+        margin: 6px 0;
+      }
+      .sig-box {
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 8px;
+        min-height: 120px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #fff;
+      }
+      .sig-box img,
+      .sig-box canvas {
+        max-width: 100%;
+        max-height: 180px;
+      }
+      .sig-checker {
+        background-color: #fff;
+        background-image:
+          linear-gradient(
+            45deg,
+            #e5e7eb 25%,
+            transparent 25%,
+            transparent 75%,
+            #e5e7eb 75%
+          ),
+          linear-gradient(
+            45deg,
+            #e5e7eb 25%,
+            transparent 25%,
+            transparent 75%,
+            #e5e7eb 75%
+          );
+        background-size: 16px 16px;
+        background-position:
+          0 0,
+          8px 8px;
+      }
+      .sig-report-preview {
+        width: 200px;
+        background: #fff;
+        border: 1px dashed var(--border);
+        padding: 10px 14px 6px;
+        margin-bottom: 14px;
+        text-align: center;
+        font-size: 11px;
+        color: #4b5563;
+      }
+      .sig-report-preview .sig-demo-img {
+        display: block;
+        width: 140px;
+        height: 52px;
+        object-fit: contain;
+        margin: 0 auto -2px;
+      }
+      .sig-report-preview .sig-line {
+        border-top: 1px solid #1f2937;
+        padding-top: 3px;
+      }
+    </style>
+    <!-- PDF DOWNLOAD LIBRARIES -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
       /* --- CORE VARIABLES & RESET --- */
       :root {
         --primary: #0ea5e9;
@@ -1963,6 +2044,12 @@
                   🖨️ Print All
                 </button>
                 <button
+                  class="btn btn-outline btn-sm"
+                  onclick="app.openPrintAll('download')"
+                >
+                  ⬇️ Download All
+                </button>
+                <button
                   class="btn btn-primary btn-sm"
                   onclick="app.openAddStudentModal()"
                 >
@@ -2014,6 +2101,13 @@
                     onclick="app.openPrintModal()"
                   >
                     🖨️ Print Result
+                  </button>
+                  <button
+                    id="download-btn"
+                    class="btn btn-outline"
+                    onclick="app.openPrintModal('download')"
+                  >
+                    ⬇️ Download Result
                   </button>
                   <button class="btn btn-primary" onclick="app.saveScores()">
                     💾 Save Scores
@@ -2752,6 +2846,91 @@
             </div>
           </div>
         </section>
+
+        <!-- SIGNATURE UPLOAD -->
+        <section id="section-signature" class="hidden">
+          <div class="breadcrumbs">
+            <span onclick="app.goHome()">Home</span> >
+            <span class="font-bold">Signature</span>
+          </div>
+          <div class="list-container" style="padding: 20px">
+            <h2 style="margin-bottom: 8px">✍️ Signature Upload</h2>
+            <p class="text-secondary" style="margin-bottom: 16px">
+              Take a clear photo of the signature on plain white paper (dark
+              pen, good light, camera straight above the paper). The background
+              is removed automatically before it is saved, then it appears on
+              the report sheets.
+            </p>
+            <div class="form-group">
+              <label>Signature for</label>
+              <select
+                id="sig-target"
+                class="form-control"
+                onchange="app.sigTargetChanged()"
+              ></select>
+            </div>
+            <div class="form-group">
+              <label>Photo of signature</label>
+              <input
+                type="file"
+                id="sig-file"
+                accept="image/*"
+                class="form-control"
+                onchange="app.sigFileChosen(this)"
+              />
+            </div>
+            <div id="sig-work" class="hidden">
+              <div class="form-group">
+                <label
+                  >Background removal level:
+                  <span id="sig-level-val">28</span></label
+                >
+                <input
+                  type="range"
+                  id="sig-level"
+                  min="8"
+                  max="80"
+                  value="28"
+                  oninput="app.sigProcess()"
+                  style="width: 100%"
+                />
+                <small class="text-secondary"
+                  >Raise it if grey patches remain. Lower it if the signature
+                  looks thin or broken.</small
+                >
+              </div>
+              <div class="sig-row">
+                <div>
+                  <div class="sig-cap">Original</div>
+                  <div class="sig-box"><img id="sig-orig" alt="" /></div>
+                </div>
+                <div>
+                  <div class="sig-cap">Cleaned (transparent)</div>
+                  <div class="sig-box sig-checker">
+                    <canvas id="sig-canvas"></canvas>
+                  </div>
+                </div>
+              </div>
+              <div class="sig-cap">How it will look on the report</div>
+              <div class="sig-report-preview">
+                <img id="sig-report-img" class="sig-demo-img" alt="" />
+                <div class="sig-line">Teacher's Signature</div>
+              </div>
+              <button class="btn btn-primary" onclick="app.saveSignature()">
+                💾 Save Signature
+              </button>
+            </div>
+            <hr
+              style="
+                margin: 24px 0;
+                border: 0;
+                border-top: 1px solid var(--border);
+              "
+            />
+            <h3 style="margin-bottom: 10px">Currently saved</h3>
+            <div id="sig-current"></div>
+          </div>
+        </section>
       </main>
     </div>
 
@@ -2947,7 +3126,7 @@
 
     <div id="modal-print" class="modal-overlay">
       <div class="modal-content">
-        <h3>Print Report Card</h3>
+        <h3 id="printModalTitle">Print Report Card</h3>
         <div class="form-group">
           <label>Academic Session</label
           ><input
@@ -2979,7 +3158,11 @@
         <div class="flex justify-between" style="margin-top: 20px">
           <button class="btn btn-outline" onclick="app.closeModals()">
             Cancel</button
-          ><button class="btn btn-primary" onclick="app.executePrint()">
+          ><button
+            id="printModalBtn"
+            class="btn btn-primary"
+            onclick="app.executePrint()"
+          >
             Print Preview
           </button>
         </div>
@@ -3214,7 +3397,7 @@
     <!-- MID-TERM PRINT MODAL -->
     <div id="modal-print-midterm" class="modal-overlay">
       <div class="modal-content">
-        <h3>Print Mid-Term Report</h3>
+        <h3 id="printMidModalTitle">Print Mid-Term Report</h3>
         <div class="form-group">
           <label>Academic Session</label>
           <input
@@ -3243,7 +3426,11 @@
           <button class="btn btn-outline" onclick="app.closeModals()">
             Cancel
           </button>
-          <button class="btn btn-primary" onclick="app.executeMidPrint()">
+          <button
+            id="printMidModalBtn"
+            class="btn btn-primary"
+            onclick="app.executeMidPrint()"
+          >
             Print Preview
           </button>
         </div>
@@ -3285,7 +3472,11 @@
           <button class="btn btn-outline" onclick="app.closeModals()">
             Cancel
           </button>
-          <button class="btn btn-primary" onclick="app.executePrintAll()">
+          <button
+            id="printAllModalBtn"
+            class="btn btn-primary"
+            onclick="app.executePrintAll()"
+          >
             Print All
           </button>
         </div>
@@ -3539,6 +3730,16 @@
             adminNo: id,
             scores,
           });
+        },
+        async getSignatures() {
+          const res = await this._call({ action: "getSignatures" });
+          return res.status === "success" ? res.signatures : null;
+        },
+        async saveSignature(p) {
+          return await this._call({ ...p, action: "saveSignature" });
+        },
+        async deleteSignature(key) {
+          return await this._call({ action: "deleteSignature", key });
         },
         async getTeachers() {
           const res = await this._call({ action: "getTeachers" });
@@ -4626,6 +4827,7 @@
           } catch (e) {
             app.state.teachersList = [];
           }
+          app.loadSignatures(); // background: used on report sheets
           app.renderClassGrid();
         },
         /* NEW CODE - Updated renderClassGrid */
@@ -4679,6 +4881,12 @@
               "Performance",
               "Top performers",
               "app.loadPerformance()",
+            );
+            grid.innerHTML += mkCard(
+              "✍️",
+              "Signatures",
+              "Upload Head Teacher & Class Teacher signatures",
+              "app.openSignaturePage()",
             );
 
             grid.innerHTML += `<div style="grid-column:1/-1; margin-top:40px; margin-bottom:10px; border-bottom:2px dashed var(--border); padding-bottom:15px;"><span style="background:var(--bg); padding:0 10px; color:var(--secondary); font-weight:bold; font-size:1.1rem;">Class Directory</span></div>`;
@@ -4735,6 +4943,9 @@
 
             // NEW: Teacher's Notebook Card for Class Teacher (restricted to their class only)
             grid.innerHTML += `<div class="card" onclick="app.loadTeacherNotebook()"><div class="card-content"><div class="card-icon">📓</div><div class="card-title">${assignedClass} <span style="font-size:0.8rem;color:#008080;">(Teacher's Notebook & Timetable)</span></div><div class="card-meta">View and manage teacher notes</div></div><div class="card-footer"><button class="btn btn-outline btn-sm w-full" style="border-color:#008080;color:#008080;">View Notebook</button></div></div>`;
+
+            // Signature upload card for Class Teacher
+            grid.innerHTML += `<div class="card" onclick="app.openSignaturePage()"><div class="card-content"><div class="card-icon">✍️</div><div class="card-title">${assignedClass} <span style="font-size:0.8rem;color:#be185d;">(My Signature)</span></div><div class="card-meta">Upload your signature for report sheets</div></div><div class="card-footer"><button class="btn btn-outline btn-sm w-full" style="border-color:#be185d;color:#be185d;">Upload Signature</button></div></div>`;
           }
         },
         getClassTeacherName: (cls) =>
@@ -5261,9 +5472,10 @@
 
           if (mode === "midterm") {
             printBtn.textContent = "🖨️ Print Mid-Term";
-            printBtn.onclick = () =>
-              (document.getElementById("modal-print-midterm").style.display =
-                "flex");
+            printBtn.onclick = () => app.openMidPrintModal("print");
+            const dlBtn = document.getElementById("download-btn");
+            dlBtn.textContent = "⬇️ Download Mid-Term";
+            dlBtn.onclick = () => app.openMidPrintModal("download");
 
             const midtermContainer =
               document.getElementById("midterm-container");
@@ -5276,7 +5488,10 @@
           } else {
             // NEW: Inline sections stay hidden; attendance/records are in standalone sections
             printBtn.textContent = "🖨️ Print Result";
-            printBtn.onclick = () => app.openPrintModal();
+            printBtn.onclick = () => app.openPrintModal("print");
+            const dlBtn = document.getElementById("download-btn");
+            dlBtn.textContent = "⬇️ Download Result";
+            dlBtn.onclick = () => app.openPrintModal("download");
 
             const midtermContainer =
               document.getElementById("midterm-container");
@@ -5499,8 +5714,27 @@
                   : "none"),
             );
         },
-        openPrintModal: () => {
+        openPrintModal: (action) => {
+          app.state.printAction = action === "download" ? "download" : "print";
+          const dl = app.state.printAction === "download";
+          document.getElementById("printModalTitle").textContent = dl
+            ? "Download Report Card"
+            : "Print Report Card";
+          document.getElementById("printModalBtn").textContent = dl
+            ? "Download PDF"
+            : "Print Preview";
           document.getElementById("modal-print").style.display = "flex";
+        },
+        openMidPrintModal: (action) => {
+          app.state.printAction = action === "download" ? "download" : "print";
+          const dl = app.state.printAction === "download";
+          document.getElementById("printMidModalTitle").textContent = dl
+            ? "Download Mid-Term Report"
+            : "Print Mid-Term Report";
+          document.getElementById("printMidModalBtn").textContent = dl
+            ? "Download PDF"
+            : "Print Preview";
+          document.getElementById("modal-print-midterm").style.display = "flex";
         },
         /* ===== REDESIGNED REPORT SHEETS (shared styles + exam + mid-term) ===== */
         reportEsc: (v) =>
@@ -5536,6 +5770,7 @@
       .rc2 .hd .rc-ph { border-color: #f5d97a; color: #f5d97a; width: 88px; height: 88px; line-height: 88px; }
       .rc2 img.rc-stamp { display: block; margin: 0 auto; height: 80px; max-width: 110px; }
       .rc2 .sig .rc-ph { width: 80px; height: 80px; line-height: 80px; margin: 0 auto; }
+      .rc2 img.rc-sig { display: block; width: 140px; height: 52px; object-fit: contain; margin: 0 auto -2px; }
       .rc2 .gap { height: 7px; }
       .rc2 .info td { background: #f4f6fa; border: 1px solid #d5dbe6; padding: 6px 10px; font-size: 10pt; }
       .rc2 .info .lbl { display: block; font-size: 7pt; color: #6b7280; text-transform: uppercase; letter-spacing: .6px; }
@@ -5571,7 +5806,7 @@
       .rc2 .hd .addr { opacity: 1; }
       .rc2 .hd .ttl { border: 1.5px solid #000; color: #000; }
       .rc2 .hd .rc-ph { border-color: #000; color: #000; }
-      .rc2 img.rc-logo, .rc2 img.rc-stamp { -webkit-filter: grayscale(1) contrast(1.2); filter: grayscale(1) contrast(1.2); }
+      .rc2 img.rc-logo, .rc2 img.rc-stamp, .rc2 img.rc-sig { -webkit-filter: grayscale(1) contrast(1.2); filter: grayscale(1) contrast(1.2); }
       .rc2 .info td { background: #fff; border: 1px solid #000; }
       .rc2 .info .lbl { color: #000; }
       .rc2 .info .val { color: #000; }
@@ -5671,9 +5906,9 @@
         <td class="box" style="width:50%"><div class="bh">Head Teacher's Comment</div><div class="bb">${E(app.getHeadTeacherComment(avg, s, sess, term))}</div></td>
       </tr></table>
       <table class="sig"><tr>
-        <td><div class="ln">Teacher's Signature</div></td>
+        <td>${app.sigImg(s.class)}<div class="ln">Teacher's Signature</div></td>
         <td>${app.reportImg("stamp")}</td>
-        <td><div class="ln">Head Teacher's Signature</div></td>
+        <td>${app.sigImg("HEAD")}<div class="ln">Head Teacher's Signature</div></td>
       </tr></table>
       <div class="gap"></div>
       <div class="resume"><strong>School Resumes:</strong> ${E(nt) || "Pending"}</div>
@@ -5736,9 +5971,9 @@
         <td class="box" style="width:50%"><div class="bh">Head Teacher's Comment</div><div class="bb">${E(app.getHeadTeacherComment(avg, s, sess, term))}</div></td>
       </tr></table>
       <table class="sig"><tr>
-        <td><div class="ln">Teacher's Signature</div></td>
+        <td>${app.sigImg(s.class)}<div class="ln">Teacher's Signature</div></td>
         <td>${app.reportImg("stamp")}</td>
-        <td><div class="ln">Head Teacher's Signature</div></td>
+        <td>${app.sigImg("HEAD")}<div class="ln">Head Teacher's Signature</div></td>
       </tr></table>
     </div>`;
         },
@@ -5773,19 +6008,29 @@
         },
 
         /* PRINT ALL: every student currently listed, one per page */
-        openPrintAll: () => {
+        openPrintAll: (action) => {
           if (!(app.state.displayedStudents || []).length)
             return app.showToast("No students to print", "warning");
+          app.state.printAction = action === "download" ? "download" : "print";
+          const dl = app.state.printAction === "download";
           const mid = (app.state.entryMode || "exam") === "midterm";
-          document.getElementById("printAllTitle").textContent = mid
-            ? "Print All Mid-Term Reports"
-            : "Print All Report Cards";
+          document.getElementById("printAllTitle").textContent = dl
+            ? mid
+              ? "Download All Mid-Term Reports"
+              : "Download All Report Cards"
+            : mid
+              ? "Print All Mid-Term Reports"
+              : "Print All Report Cards";
+          document.getElementById("printAllModalBtn").textContent = dl
+            ? "Download All (ZIP)"
+            : "Print All";
           document.getElementById("printAllNextWrap").style.display = mid
             ? "none"
             : "block";
           document.getElementById("modal-print-all").style.display = "flex";
         },
-        executePrintAll: () => {
+        executePrintAll: async () => {
+          await app.ensureSignatures();
           const list = app.state.displayedStudents || [];
           if (!list.length)
             return app.showToast("No students to print", "warning");
@@ -5794,6 +6039,10 @@
           const term = document.getElementById("printAllTerm").value;
           const nt = document.getElementById("printAllNextTerm").value;
           const theme = document.getElementById("printAllStyle").value || "bw";
+          if (app.state.printAction === "download") {
+            app.closeModals();
+            return app.downloadAllReports(list, mid, sess, term, nt, theme);
+          }
           const pages = list
             .map((st, i) => {
               const sheet = mid
@@ -5810,22 +6059,452 @@
           app.printWhenReady();
         },
 
-        executePrint: () => {
+        executePrint: async () => {
+          await app.ensureSignatures();
           const sess = document.getElementById("printSession").value;
           const term = document.getElementById("printTerm").value;
           const nt = document.getElementById("printNextTerm").value;
           const theme = document.getElementById("printStyle")?.value || "bw";
+          if (app.state.printAction === "download") {
+            app.closeModals();
+            return app.downloadOneReport(false, sess, term, nt, theme);
+          }
           app.generateReportHTML(sess, term, nt, theme);
           app.closeModals();
           app.printWhenReady();
         },
-        executeMidPrint: () => {
+        executeMidPrint: async () => {
+          await app.ensureSignatures();
           const sess = document.getElementById("printMidSession").value;
           const term = document.getElementById("printMidTerm").value;
           const theme = document.getElementById("printMidStyle")?.value || "bw";
+          if (app.state.printAction === "download") {
+            app.closeModals();
+            return app.downloadOneReport(true, sess, term, "", theme);
+          }
           app.generateMidtermReportHTML(sess, term, theme);
           app.closeModals();
           app.printWhenReady();
+        },
+
+        /* ===================== SIGNATURES ===================== */
+        // Keys: "HEAD" = head teacher, otherwise the class name (class teacher)
+        loadSignatures: async () => {
+          const map = await DataService.getSignatures();
+          if (map) app.state.signatures = map;
+          app.state.sigPromise = null;
+        },
+        ensureSignatures: async () => {
+          if (!app.state.signatures) {
+            app.state.sigPromise = app.state.sigPromise || app.loadSignatures();
+            await app.state.sigPromise;
+          }
+        },
+        sigImg: (key) => {
+          const d = (app.state.signatures || {})[key];
+          return d ? `<img class="rc-sig" src="${d}" alt="">` : "";
+        },
+        sigTargets: () => {
+          const u = app.state.currentUser;
+          if (u.role === "Class Teacher")
+            return [
+              {
+                key: u.assignedClass,
+                label: `Class Teacher (${u.assignedClass})`,
+              },
+            ];
+          return [{ key: "HEAD", label: "Head Teacher" }].concat(
+            SettingsService.getActiveClasses().map((c) => ({
+              key: c,
+              label: `Class Teacher (${c})`,
+            })),
+          );
+        },
+        openSignaturePage: async () => {
+          app.showSection("section-signature");
+          document.getElementById("sig-target").innerHTML = app
+            .sigTargets()
+            .map(
+              (t) =>
+                `<option value="${app.reportEsc(t.key)}">${app.reportEsc(t.label)}</option>`,
+            )
+            .join("");
+          document.getElementById("sig-file").value = "";
+          document.getElementById("sig-work").classList.add("hidden");
+          app.state.sigResult = null;
+          await app.ensureSignatures();
+          app.sigRenderCurrent();
+        },
+        sigTargetChanged: () => app.sigRenderCurrent(),
+        sigRenderCurrent: () => {
+          const key = document.getElementById("sig-target").value;
+          const d = (app.state.signatures || {})[key];
+          document.getElementById("sig-current").innerHTML = d
+            ? `<div class="sig-report-preview"><img src="${d}" class="sig-demo-img" alt=""><div class="sig-line">Saved signature</div></div>
+               <button class="btn btn-outline btn-sm" style="color:var(--danger);border-color:var(--danger)" onclick="app.deleteSignature()">🗑️ Remove</button>`
+            : `<span class="text-secondary">No signature saved yet.</span>`;
+        },
+        sigFileChosen: (input) => {
+          const f = input.files && input.files[0];
+          if (!f) return;
+          if (!/^image\//.test(f.type))
+            return app.showToast("Please choose an image file", "error");
+          if (f.size > 15 * 1024 * 1024)
+            return app.showToast("Image is too large (max 15MB)", "error");
+          const url = URL.createObjectURL(f);
+          const img = new Image();
+          img.onload = () => {
+            // work on a downscaled copy (max 1200px) so it is fast on phones
+            const sc = Math.min(1, 1200 / Math.max(img.width, img.height));
+            const c = document.createElement("canvas");
+            c.width = Math.max(1, Math.round(img.width * sc));
+            c.height = Math.max(1, Math.round(img.height * sc));
+            const ctx = c.getContext("2d", { willReadFrequently: true });
+            ctx.fillStyle = "#fff";
+            ctx.fillRect(0, 0, c.width, c.height);
+            ctx.drawImage(img, 0, 0, c.width, c.height);
+            app.state.sigSource = ctx.getImageData(0, 0, c.width, c.height);
+            document.getElementById("sig-orig").src = url;
+            document.getElementById("sig-work").classList.remove("hidden");
+            app.sigProcess();
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(url);
+            app.showToast("Could not read that image", "error");
+          };
+          img.src = url;
+        },
+        sigProcess: () => {
+          const src = app.state.sigSource;
+          if (!src) return;
+          const level = parseInt(document.getElementById("sig-level").value);
+          document.getElementById("sig-level-val").textContent = level;
+          const out = app.sigRemoveBg(src, level);
+          const cv = document.getElementById("sig-canvas");
+          if (!out) {
+            cv.width = 1;
+            cv.height = 1;
+            app.state.sigResult = null;
+            return app.showToast(
+              "No signature found. Lower the removal level or use a clearer photo.",
+              "warning",
+            );
+          }
+          cv.width = out.width;
+          cv.height = out.height;
+          cv.getContext("2d").drawImage(out, 0, 0);
+          app.state.sigResult = out.toDataURL("image/png");
+          document.getElementById("sig-report-img").src = app.state.sigResult;
+        },
+        /* removes the paper/background, trims empty space, returns a canvas */
+        sigRemoveBg: (src, level) => {
+          const W = src.width,
+            H = src.height,
+            d = src.data,
+            n = W * H;
+          const lum = new Uint8ClampedArray(n);
+          for (let i = 0, p = 0; i < n; i++, p += 4)
+            lum[i] = d[p] * 0.299 + d[p + 1] * 0.587 + d[p + 2] * 0.114;
+
+          // paper brightness per block (85th percentile) -> copes with shadows
+          const B = Math.max(16, Math.round(Math.min(W, H) / 20));
+          const gw = Math.ceil(W / B),
+            gh = Math.ceil(H / B);
+          const grid = new Float32Array(gw * gh);
+          const hist = new Uint32Array(256);
+          for (let gy = 0; gy < gh; gy++)
+            for (let gx = 0; gx < gw; gx++) {
+              hist.fill(0);
+              let cnt = 0;
+              const y1 = Math.min(H, (gy + 1) * B),
+                x1 = Math.min(W, (gx + 1) * B);
+              for (let y = gy * B; y < y1; y++)
+                for (let x = gx * B; x < x1; x++) {
+                  hist[lum[y * W + x]]++;
+                  cnt++;
+                }
+              let acc = 0,
+                v = 0;
+              for (; v < 255; v++) {
+                acc += hist[v];
+                if (acc >= cnt * 0.85) break;
+              }
+              grid[gy * gw + gx] = v;
+            }
+          const bgAt = (x, y) => {
+            let fx = (x + 0.5) / B - 0.5,
+              fy = (y + 0.5) / B - 0.5;
+            fx = Math.min(gw - 1, Math.max(0, fx));
+            fy = Math.min(gh - 1, Math.max(0, fy));
+            const x0 = Math.floor(fx),
+              y0 = Math.floor(fy);
+            const x2 = Math.min(gw - 1, x0 + 1),
+              y2 = Math.min(gh - 1, y0 + 1);
+            const tx = fx - x0,
+              ty = fy - y0;
+            const top = grid[y0 * gw + x0] * (1 - tx) + grid[y0 * gw + x2] * tx;
+            const bot = grid[y2 * gw + x0] * (1 - tx) + grid[y2 * gw + x2] * tx;
+            return top * (1 - ty) + bot * ty;
+          };
+
+          const lo = level,
+            hi = level + 45;
+          const edge = Math.round(Math.min(W, H) * 0.015);
+          const out = new Uint8ClampedArray(n * 4);
+          const colCnt = new Uint32Array(W),
+            rowCnt = new Uint32Array(H);
+          for (let y = 0; y < H; y++)
+            for (let x = 0; x < W; x++) {
+              if (x < edge || y < edge || x >= W - edge || y >= H - edge)
+                continue;
+              const i = y * W + x,
+                p = i * 4;
+              const bg = bgAt(x, y);
+              let a = (bg - lum[i] - lo) / (hi - lo);
+              if (a <= 0.03) continue;
+              if (a > 1) a = 1;
+              a = a * a * (3 - 2 * a);
+              const k = Math.max(a, 0.35);
+              for (let c = 0; c < 3; c++)
+                out[p + c] = (d[p + c] - (1 - a) * bg) / k;
+              out[p + 3] = a * 255;
+              if (a > 0.15) {
+                colCnt[x]++;
+                rowCnt[y]++;
+              }
+            }
+          // bounding box (ignores isolated specks)
+          let x0 = 0,
+            x1 = W - 1,
+            y0 = 0,
+            y1 = H - 1;
+          while (x0 < W && colCnt[x0] < 2) x0++;
+          while (x1 > x0 && colCnt[x1] < 2) x1--;
+          while (y0 < H && rowCnt[y0] < 2) y0++;
+          while (y1 > y0 && rowCnt[y1] < 2) y1--;
+          if (x0 >= x1 || y0 >= y1) return null;
+          const pad = 4;
+          x0 = Math.max(0, x0 - pad);
+          y0 = Math.max(0, y0 - pad);
+          x1 = Math.min(W - 1, x1 + pad);
+          y1 = Math.min(H - 1, y1 + pad);
+          const cw = x1 - x0 + 1,
+            ch = y1 - y0 + 1;
+
+          const full = document.createElement("canvas");
+          full.width = W;
+          full.height = H;
+          full.getContext("2d").putImageData(new ImageData(out, W, H), 0, 0);
+
+          // final size: never huge (max 600 x 230), never upscaled
+          const sc = Math.min(1, 600 / cw, 230 / ch);
+          const res = document.createElement("canvas");
+          res.width = Math.max(1, Math.round(cw * sc));
+          res.height = Math.max(1, Math.round(ch * sc));
+          const rctx = res.getContext("2d");
+          rctx.imageSmoothingQuality = "high";
+          rctx.drawImage(full, x0, y0, cw, ch, 0, 0, res.width, res.height);
+          return res;
+        },
+        saveSignature: async () => {
+          if (!app.state.sigResult)
+            return app.showToast("Choose a signature photo first", "warning");
+          const key = document.getElementById("sig-target").value;
+          const u = app.state.currentUser;
+          app.toggleLoader(true);
+          const res = await DataService.saveSignature({
+            key,
+            imageData: app.state.sigResult,
+            uploadedBy: u.name,
+          });
+          app.toggleLoader(false);
+          if (res.status !== "success")
+            return app.showToast(res.message || "Could not save", "error");
+          app.state.signatures = app.state.signatures || {};
+          app.state.signatures[key] = app.state.sigResult;
+          app.showToast("Signature saved", "success");
+          document.getElementById("sig-file").value = "";
+          document.getElementById("sig-work").classList.add("hidden");
+          app.sigRenderCurrent();
+        },
+        deleteSignature: async () => {
+          const key = document.getElementById("sig-target").value;
+          if (!confirm("Remove this saved signature?")) return;
+          app.toggleLoader(true);
+          const res = await DataService.deleteSignature(key);
+          app.toggleLoader(false);
+          if (res.status !== "success")
+            return app.showToast(res.message || "Could not remove", "error");
+          if (app.state.signatures) delete app.state.signatures[key];
+          app.showToast("Signature removed", "success");
+          app.sigRenderCurrent();
+        },
+
+        /* ===================== PDF DOWNLOAD ===================== */
+        termSlug: (term) => {
+          const t = String(term || "");
+          if (/first|1st/i.test(t)) return "1st-term";
+          if (/second|2nd/i.test(t)) return "2nd-term";
+          if (/third|3rd/i.test(t)) return "3rd-term";
+          return t.trim().replace(/\s+/g, "-").toLowerCase() || "term";
+        },
+        // e.g. Emeka-Ajayi-1st-term-report  (mid-term: Emeka-Ajayi-1st-term-midterm-report)
+        reportFileName: (st, term, mid) => {
+          const nm =
+            String(st.name || "student")
+              .replace(/[\\/:*?"<>|]/g, "")
+              .trim()
+              .replace(/\s+/g, "-") || "student";
+          return `${nm}-${app.termSlug(term)}-${mid ? "midterm-report" : "report"}`;
+        },
+        saveBlob: (blob, filename) => {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+        },
+        // renders one report sheet off-screen and returns an A4 PDF blob
+        reportToPdf: async (sheetHtml, theme) => {
+          if (!window.html2canvas || !window.jspdf)
+            throw new Error(
+              "PDF tools did not load. Check your internet and refresh the page.",
+            );
+          const host = document.createElement("div");
+          host.style.cssText =
+            "position:absolute;left:-10000px;top:0;width:725px;background:#fff;";
+          host.innerHTML = app.reportStyles(theme) + sheetHtml;
+          document.body.appendChild(host);
+          try {
+            await Promise.all(
+              Array.from(host.querySelectorAll("img")).map((im) =>
+                im.complete
+                  ? null
+                  : new Promise((r) => {
+                      im.addEventListener("load", r);
+                      im.addEventListener("error", r);
+                    }),
+              ),
+            );
+            await new Promise((r) => setTimeout(r, 60));
+            const canvas = await html2canvas(host, {
+              scale: 2,
+              backgroundColor: "#ffffff",
+              useCORS: true,
+              logging: false,
+              x: 0,
+              y: 0,
+              scrollX: 0,
+              scrollY: 0,
+            });
+            if (theme === "bw") {
+              const ctx = canvas.getContext("2d");
+              const im = ctx.getImageData(0, 0, canvas.width, canvas.height);
+              const a = im.data;
+              for (let i = 0; i < a.length; i += 4) {
+                const g =
+                  (a[i] * 0.299 + a[i + 1] * 0.587 + a[i + 2] * 0.114) | 0;
+                a[i] = a[i + 1] = a[i + 2] = g;
+              }
+              ctx.putImageData(im, 0, 0);
+            }
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF({
+              unit: "mm",
+              format: "a4",
+              orientation: "portrait",
+            });
+            const m = 9,
+              maxW = 210 - 2 * m,
+              maxH = 297 - 2 * m;
+            let w = maxW,
+              h = (canvas.height * w) / canvas.width;
+            if (h > maxH) {
+              h = maxH;
+              w = (canvas.width * h) / canvas.height;
+            }
+            pdf.addImage(
+              canvas.toDataURL("image/jpeg", 0.95),
+              "JPEG",
+              (210 - w) / 2,
+              m,
+              w,
+              h,
+            );
+            return pdf.output("blob");
+          } finally {
+            host.remove();
+          }
+        },
+        downloadOneReport: async (mid, sess, term, nt, theme) => {
+          const st = app.state.currentStudent;
+          if (!st) return;
+          app.toggleLoader(true);
+          try {
+            await app.ensureSignatures();
+            const sheet = mid
+              ? app.reportSheetMid(st, sess, term)
+              : app.reportSheetExam(st, sess, term, nt);
+            const blob = await app.reportToPdf(sheet, theme);
+            app.saveBlob(blob, app.reportFileName(st, term, mid) + ".pdf");
+            app.showToast("Report downloaded", "success");
+          } catch (e) {
+            console.error(e);
+            app.showToast("Could not create PDF: " + e.message, "error");
+          } finally {
+            app.toggleLoader(false);
+          }
+        },
+        downloadAllReports: async (list, mid, sess, term, nt, theme) => {
+          if (!window.JSZip)
+            return app.showToast(
+              "ZIP tool did not load. Check your internet and refresh.",
+              "error",
+            );
+          const txt = document.getElementById("default-loader-text");
+          const oldTxt = txt.textContent;
+          app.toggleLoader(true);
+          try {
+            await app.ensureSignatures();
+            const zip = new JSZip();
+            const used = {};
+            for (let i = 0; i < list.length; i++) {
+              txt.textContent = `Creating PDF ${i + 1} of ${list.length}...`;
+              await new Promise((r) => setTimeout(r, 20));
+              const st = list[i];
+              const sheet = mid
+                ? app.reportSheetMid(st, sess, term)
+                : app.reportSheetExam(st, sess, term, nt);
+              const blob = await app.reportToPdf(sheet, theme);
+              const base = app.reportFileName(st, term, mid);
+              used[base] = (used[base] || 0) + 1;
+              zip.file(
+                (used[base] > 1 ? `${base}-${used[base]}` : base) + ".pdf",
+                blob,
+              );
+            }
+            txt.textContent = "Zipping files...";
+            const out = await zip.generateAsync({ type: "blob" });
+            const classes = [...new Set(list.map((x) => x.class))];
+            const cls =
+              classes.length === 1
+                ? String(classes[0]).replace(/\s+/g, "-")
+                : "All-Classes";
+            app.saveBlob(
+              out,
+              `${cls}-${app.termSlug(term)}-${mid ? "midterm-" : ""}reports.zip`,
+            );
+            app.showToast(`${list.length} reports downloaded`, "success");
+          } catch (e) {
+            console.error(e);
+            app.showToast("Could not create PDFs: " + e.message, "error");
+          } finally {
+            txt.textContent = oldTxt;
+            app.toggleLoader(false);
+          }
         },
 
         getGrade: (s) => {
