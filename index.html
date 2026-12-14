@@ -2256,6 +2256,7 @@
             <!-- SCORES FORM (MODIFIED - No Grade/Remark) -->
             <form id="score-form">
               <div
+                id="score-grid-head"
                 class="score-grid-head"
                 style="
                   background: #f1f5f9;
@@ -3919,6 +3920,23 @@
             }
           );
         },
+        EXAM_ONLY_CLASSES: [
+          "Playgroup A",
+          "Playgroup B",
+          "Nursery 1A",
+          "Nursery 1B",
+          "Nursery 2A",
+          "Nursery 2B",
+        ],
+        isExamOnly(cls) {
+          const c = String(cls || "")
+            .trim()
+            .toLowerCase();
+          return (
+            this.EXAM_ONLY_CLASSES.some((x) => x.toLowerCase() === c) ||
+            this.getReportConfig(cls).examStructure === "exam_only"
+          );
+        },
       };
 
       /* ==========================================
@@ -5496,10 +5514,22 @@
             const midtermContainer =
               document.getElementById("midterm-container");
             midtermContainer.classList.add("hidden");
+            const examOnly = SettingsService.isExamOnly(s.class);
+            const head = document.getElementById("score-grid-head");
+            const cols = examOnly ? "3fr 1fr 1fr" : "3fr 1fr 1fr 1fr";
+            head.style.gridTemplateColumns = cols;
+            head.innerHTML = examOnly
+              ? `<div>Subject</div><div style="text-align:center">Exam (100)</div><div style="text-align:center">Grade</div>`
+              : `<div>Subject</div><div style="text-align:center">CA (40)</div><div style="text-align:center">Exam (60)</div><div style="text-align:center">Total (100)</div>`;
+
             sub.forEach((subj) => {
               const sc = s.scores[subj] || { ca: "", exam: "" };
               const tot = (parseInt(sc.ca) || 0) + (parseInt(sc.exam) || 0);
-              c.innerHTML += `<div class="score-grid"><div class="score-label">${subj}</div><input type="number" min="0" max="40" class="score-input input-ca" placeholder="CA" value="${sc.ca}" oninput="app.calcRowTotal(this)"><input type="number" min="0" max="60" class="score-input input-exam" placeholder="Exam" value="${sc.exam}" oninput="app.calcRowTotal(this)"><div class="total-score">${tot}</div></div>`;
+              if (examOnly) {
+                c.innerHTML += `<div class="score-grid" style="grid-template-columns:${cols}"><div class="score-label">${subj}</div><input type="number" min="0" max="100" class="score-input input-exam" placeholder="Exam (100)" value="${tot || ""}" oninput="app.calcRowTotal(this)"><div class="total-score">${tot ? app.getGrade(tot) : "-"}</div></div>`;
+              } else {
+                c.innerHTML += `<div class="score-grid"><div class="score-label">${subj}</div><input type="number" min="0" max="40" class="score-input input-ca" placeholder="CA" value="${sc.ca}" oninput="app.calcRowTotal(this)"><input type="number" min="0" max="60" class="score-input input-exam" placeholder="Exam" value="${sc.exam}" oninput="app.calcRowTotal(this)"><div class="total-score">${tot}</div></div>`;
+              }
             });
           }
 
@@ -5521,9 +5551,13 @@
         },
         calcRowTotal: (i) => {
           const r = i.closest(".score-grid");
-          r.querySelector(".total-score").textContent =
-            (parseInt(r.querySelector(".input-ca").value) || 0) +
-            (parseInt(r.querySelector(".input-exam").value) || 0);
+          const caEl = r.querySelector(".input-ca");
+          const ex = parseInt(r.querySelector(".input-exam").value) || 0;
+          r.querySelector(".total-score").textContent = caEl
+            ? (parseInt(caEl.value) || 0) + ex
+            : ex > 0
+              ? app.getGrade(ex)
+              : "-";
         },
         /* NEW CODE - Saves Scores + Attendance + Other Records */
         saveScores: async () => {
@@ -5547,9 +5581,8 @@
           } else {
             rows.forEach((r, i) => {
               if (i >= subs.length) return;
-              const ca =
-                r.querySelector(".input-ca")?.value ||
-                r.querySelector("input")?.value;
+              const caEl = r.querySelector(".input-ca");
+              const ca = caEl ? caEl.value : "";
               const ex = r.querySelector(".input-exam")?.value;
               if (ca !== "" || ex !== "") {
                 upd[subs[i]] = {
@@ -5837,10 +5870,13 @@
           let rows = "",
             gt = 0,
             sc = 0;
+          const examOnly = SettingsService.isExamOnly(s.class);
           sub.forEach((x) => {
             const o = s.scores[x] || { ca: 0, exam: 0 };
             const tot = (o.ca || 0) + (o.exam || 0);
-            rows += `<tr><td class="sub">${E(x)}</td><td>${o.ca || "-"}</td><td>${o.exam || "-"}</td><td class="tot">${tot || "-"}</td></tr>`;
+            rows += examOnly
+              ? `<tr><td class="sub">${E(x)}</td><td class="tot">${tot || "-"}</td><td>${tot ? app.getGrade(tot) : "-"}</td></tr>`
+              : `<tr><td class="sub">${E(x)}</td><td>${o.ca || "-"}</td><td>${o.exam || "-"}</td><td class="tot">${tot || "-"}</td></tr>`;
             if (o.ca || o.exam) {
               gt += tot;
               sc++;
@@ -5876,10 +5912,18 @@
         <td><div class="n">${sc}</div><div class="t">Subjects Scored</div></td>
       </tr></table>
       <div class="gap"></div>
-      <table class="sc">
-        <thead><tr><th style="width:46%;text-align:left">Subjects</th><th>CA (40)</th><th>Exam (60)</th><th>Total (100)</th></tr></thead>
+            <table class="sc">
+        <thead><tr>${
+          examOnly
+            ? `<th style="width:60%;text-align:left">Subjects</th><th>Exam (100)</th><th>Grade</th>`
+            : `<th style="width:46%;text-align:left">Subjects</th><th>CA (40)</th><th>Exam (60)</th><th>Total (100)</th>`
+        }</tr></thead>
         <tbody>${rows}
-          <tr class="sum"><td colspan="3" style="text-align:right">GRAND TOTAL / AVERAGE</td><td>${gt} &nbsp;|&nbsp; ${avg}%</td></tr>
+          <tr class="sum">${
+            examOnly
+              ? `<td style="text-align:right">GRAND TOTAL / AVERAGE</td><td>${gt} &nbsp;|&nbsp; ${avg}%</td><td>${sc ? app.getGrade(avg) : "-"}</td>`
+              : `<td colspan="3" style="text-align:right">GRAND TOTAL / AVERAGE</td><td>${gt} &nbsp;|&nbsp; ${avg}%</td>`
+          }</tr>
         </tbody>
       </table>
       <div class="gap"></div>
