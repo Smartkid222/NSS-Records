@@ -2632,9 +2632,9 @@
                   class="form-control"
                   style="width: 150px"
                 >
-                  <option value="2025/2026">2025/2026</option>
-                  <option value="2024/2025">2024/2025</option>
-                  <option value="2023/2024">2023/2024</option>
+                  <option value="2026/2027">2026/2027</option>
+                  <option value="2027/2028">2027/2028</option>
+                  <option value="2028/2029">2028/2029</option>
                 </select>
                 <select
                   id="perfTermSelect"
@@ -4047,7 +4047,7 @@
       };
 
       const SCRIPT_URL =
-        "https://script.google.com/macros/s/AKfycbwDkmzoYoRZPHrzhog3och96cJ1I-p7Ptg1H48uRytl3wxeuK6WcZYiwm79F2Y2ma7ndA/exec";
+        "https://script.google.com/macros/s/AKfycbz4kGJ2HmTO1wCEaOIoTY-eMv9PAMeBF3waZ_tJRJFO06UOTlaSfedr4FnIi7QMXGSV/exec";
 
       const app = {
         state: {
@@ -6865,7 +6865,11 @@
 
           app.toggleLoader(true);
           const [students, teachers, txs] = await Promise.all([
-            DataService.getStudents(cls),
+            DataService.getStudents(
+              cls,
+              app.getScorePeriod().session,
+              app.getScorePeriod().term,
+            ),
             DataService.getTeachers(),
             // Fee data is admin-only: teachers never fetch it
             isTeacher ? Promise.resolve([]) : DataService.getFeeTransactions(),
